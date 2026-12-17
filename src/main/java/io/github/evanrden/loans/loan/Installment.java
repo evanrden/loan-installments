@@ -1,5 +1,6 @@
 package io.github.evanrden.loans.loan;
 
+import io.github.evanrden.loans.latefee.LateFeePolicy;
 import io.github.evanrden.loans.schedule.PlannedInstallment;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -42,6 +43,16 @@ public class Installment {
     @Column(name = "interest_paid", nullable = false)
     private long interestPaid;
 
+    @Column(name = "late_fee_charged", nullable = false)
+    private long lateFeeCharged;
+
+    @Column(name = "late_fee_paid", nullable = false)
+    private long lateFeePaid;
+
+    /** Late fees have been counted for every day up to and including this one. */
+    @Column(name = "late_fee_counted_through", nullable = false)
+    private LocalDate lateFeeCountedThrough;
+
     protected Installment() {
         // for JPA
     }
@@ -52,15 +63,51 @@ public class Installment {
         this.dueDate = planned.dueDate();
         this.principalDue = planned.principalDue();
         this.interestDue = planned.interestDue();
+        this.lateFeeCountedThrough = planned.dueDate();
+    }
+
+    /**
+     * The late fee not yet counted between the last count and {@code today}. The unpaid amount
+     * hasn't changed since the last count (a payment always counts first), so one multiplication
+     * covers every day in between.
+     */
+    public long lateFeeSinceLastCount(LocalDate today, LateFeePolicy policy) {
+        return policy.feeFor(remaining(), getTotalDue(), lateFeeCharged, lateFeeCountedThrough, today);
+    }
+
+    /** Adds the uncounted late fee. Called before every payment, while the loan is locked. */
+    public void countLateFee(LocalDate today, LateFeePolicy policy) {
+        if (today.isAfter(lateFeeCountedThrough)) {
+            lateFeeCharged += lateFeeSinceLastCount(today, policy);
+            lateFeeCountedThrough = today;
+        }
     }
 
     /** Records part of a payment. The amounts were already checked by the allocator. */
-    public void pay(long interest, long principal) {
-        if (interest > interestDue - interestPaid || principal > principalDue - principalPaid) {
+    public void pay(long lateFee, long interest, long principal) {
+        if (lateFee > lateFeeLeft() || interest > interestLeft() || principal > principalLeft()) {
             throw new IllegalStateException("installment " + number + " would be overpaid");
         }
+        lateFeePaid += lateFee;
         interestPaid += interest;
         principalPaid += principal;
+    }
+
+    public long lateFeeLeft() {
+        return lateFeeCharged - lateFeePaid;
+    }
+
+    /** The installment itself, without late fees. */
+    public long getTotalDue() {
+        return principalDue + interestDue;
+    }
+
+    public long getLateFeeCharged() {
+        return lateFeeCharged;
+    }
+
+    public long getLateFeePaid() {
+        return lateFeePaid;
     }
 
     public Long getId() {
@@ -103,7 +150,8 @@ public class Installment {
         return interestPaid;
     }
 
+    /** Principal and interest still unpaid (late fees are separate). */
     public long remaining() {
-        return principalDue - principalPaid + interestDue - interestPaid;
+        return principalLeft() + interestLeft();
     }
 }

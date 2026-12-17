@@ -50,8 +50,8 @@ public class Payment {
         this.paidAt = paidAt;
     }
 
-    void addAllocation(Installment installment, long interest, long principal) {
-        allocations.add(new PaymentAllocation(this, installment, interest, principal));
+    void addAllocation(Installment installment, long lateFee, long interest, long principal) {
+        allocations.add(new PaymentAllocation(this, installment, lateFee, interest, principal));
     }
 
     public Long getId() {

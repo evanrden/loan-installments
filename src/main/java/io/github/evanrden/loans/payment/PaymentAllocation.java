@@ -28,6 +28,9 @@ public class PaymentAllocation {
     @JoinColumn(name = "installment_id")
     private Installment installment;
 
+    @Column(name = "late_fee", nullable = false)
+    private long lateFee;
+
     @Column(nullable = false)
     private long interest;
 
@@ -38,7 +41,8 @@ public class PaymentAllocation {
         // for JPA
     }
 
-    PaymentAllocation(Payment payment, Installment installment, long interest, long principal) {
+    PaymentAllocation(Payment payment, Installment installment, long lateFee, long interest, long principal) {
+        this.lateFee = lateFee;
         this.payment = payment;
         this.installment = installment;
         this.interest = interest;
@@ -47,6 +51,10 @@ public class PaymentAllocation {
 
     public Installment getInstallment() {
         return installment;
+    }
+
+    public long getLateFee() {
+        return lateFee;
     }
 
     public long getInterest() {

@@ -13,42 +13,42 @@ class PaymentAllocatorTest {
 
     // Three months of 26.000 interest + 333.333 principal (the last one 333.334).
     private static final List<Owed> FRESH_LOAN = List.of(
-            new Owed(1, 26_000, 333_333),
-            new Owed(2, 26_000, 333_333),
-            new Owed(3, 26_000, 333_334));
+            new Owed(1, 0, 26_000, 333_333),
+            new Owed(2, 0, 26_000, 333_333),
+            new Owed(3, 0, 26_000, 333_334));
 
     @Test
     void exactInstallmentPaysThatMonthOnly() {
         assertThat(PaymentAllocator.allocate(359_333, FRESH_LOAN))
-                .containsExactly(new Allocation(1, 26_000, 333_333));
+                .containsExactly(new Allocation(1, 0, 26_000, 333_333));
     }
 
     @Test
     void smallPaymentGoesToInterestFirst() {
         assertThat(PaymentAllocator.allocate(30_000, FRESH_LOAN))
-                .containsExactly(new Allocation(1, 26_000, 4_000));
+                .containsExactly(new Allocation(1, 0, 26_000, 4_000));
     }
 
     @Test
     void paymentSmallerThanTheInterestPaysOnlyInterest() {
         assertThat(PaymentAllocator.allocate(10_000, FRESH_LOAN))
-                .containsExactly(new Allocation(1, 10_000, 0));
+                .containsExactly(new Allocation(1, 0, 10_000, 0));
     }
 
     @Test
     void largerPaymentRollsIntoTheNextMonth() {
         assertThat(PaymentAllocator.allocate(400_000, FRESH_LOAN)).containsExactly(
-                new Allocation(1, 26_000, 333_333),
-                new Allocation(2, 26_000, 14_667));
+                new Allocation(1, 0, 26_000, 333_333),
+                new Allocation(2, 0, 26_000, 14_667));
     }
 
     @Test
     void partlyPaidMonthIsFinishedBeforeTheNextOne() {
-        List<Owed> owed = List.of(new Owed(1, 0, 303_333), new Owed(2, 26_000, 333_333));
+        List<Owed> owed = List.of(new Owed(1, 0, 0, 303_333), new Owed(2, 0, 26_000, 333_333));
 
         assertThat(PaymentAllocator.allocate(359_333, owed)).containsExactly(
-                new Allocation(1, 0, 303_333),
-                new Allocation(2, 26_000, 30_000));
+                new Allocation(1, 0, 0, 303_333),
+                new Allocation(2, 0, 26_000, 30_000));
     }
 
     @Test
