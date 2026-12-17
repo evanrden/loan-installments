@@ -33,6 +33,9 @@ public class Payment {
     @Column(nullable = false)
     private long amount;
 
+    @Column(name = "idempotency_key", nullable = false, updatable = false)
+    private String idempotencyKey;
+
     @Column(name = "paid_at", nullable = false)
     private Instant paidAt;
 
@@ -44,7 +47,8 @@ public class Payment {
         // for JPA
     }
 
-    Payment(Loan loan, long amount, Instant paidAt) {
+    Payment(Loan loan, long amount, Instant paidAt, String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
         this.loan = loan;
         this.amount = amount;
         this.paidAt = paidAt;

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import io.github.evanrden.loans.TestDatabase;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +37,7 @@ class PaymentApiTest extends TestDatabase {
     }
 
     private MvcTestResult pay(long amount) {
-        return api.post().uri("/loans/{id}/payments", loanId).contentType(MediaType.APPLICATION_JSON)
+        return api.post().uri("/loans/{id}/payments", loanId).header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"amount\": " + amount + "}").exchange();
     }
 
@@ -117,9 +118,9 @@ class PaymentApiTest extends TestDatabase {
     @Test
     void amountMustBeAWholeNumberOfRupiah() {
         // Used to be accepted as 1.000 with the .9 silently dropped.
-        MvcTestResult decimal = api.post().uri("/loans/{id}/payments", loanId)
+        MvcTestResult decimal = api.post().uri("/loans/{id}/payments", loanId).header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"amount\": 1000.9}").exchange();
-        MvcTestResult text = api.post().uri("/loans/{id}/payments", loanId)
+        MvcTestResult text = api.post().uri("/loans/{id}/payments", loanId).header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"amount\": \"5000\"}").exchange();
 
         assertThat(decimal).hasStatus(400);
@@ -145,7 +146,7 @@ class PaymentApiTest extends TestDatabase {
 
     @Test
     void paymentToAnUnknownLoanIs404() {
-        MvcTestResult result = api.post().uri("/loans/999999/payments").contentType(MediaType.APPLICATION_JSON)
+        MvcTestResult result = api.post().uri("/loans/999999/payments").header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"amount\": 1000}").exchange();
 
         assertThat(result).hasStatus(404);

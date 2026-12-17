@@ -1,6 +1,7 @@
 package io.github.evanrden.loans;
 
 import io.github.evanrden.loans.loan.LoanNotFound;
+import io.github.evanrden.loans.payment.IdempotencyConflict;
 import io.github.evanrden.loans.payment.PaymentAllocator;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -17,6 +18,12 @@ public class ApiErrors {
     @ExceptionHandler(LoanNotFound.class)
     ProblemDetail notFound(LoanNotFound e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    /** 409: the key was already used for a different payment. */
+    @ExceptionHandler(IdempotencyConflict.class)
+    ProblemDetail conflict(IdempotencyConflict e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
     /** 422: the request is well formed, but paying that much isn't allowed. */

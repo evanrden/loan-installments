@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -33,13 +34,28 @@ public class PaymentService {
     }
 
     /**
-     * Takes a payment. Counting late fees, splitting the payment, updating the installments and
-     * saving the payment happen in one transaction, so a failure halfway leaves nothing half done.
+     * Takes a payment, at most once per idempotency key. Counting late fees, splitting the payment,
+     * updating the installments and saving the payment happen in one transaction, so a failure
+     * halfway leaves nothing half done.
      */
     @Transactional
-    public PaymentView pay(long loanId, long amount) {
-        // Locks the loan row first: see LoanRepository.findByIdForUpdate.
+    public PaymentResult pay(long loanId, long amount, String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 100) {
+            throw new IllegalArgumentException("Idempotency-Key must be 1 to 100 characters");
+        }
+
+        // Locks the loan row first: see LoanRepository.findByIdForUpdate. A retry of the same
+        // payment waits here until the first attempt has committed, so the check below sees it.
         Loan loan = loans.findByIdForUpdate(loanId).orElseThrow(() -> new LoanNotFound(loanId));
+
+        Optional<Payment> earlier = payments.findByIdempotencyKey(idempotencyKey);
+        if (earlier.isPresent()) {
+            Payment p = earlier.get();
+            if (p.getLoan().getId() != loanId || p.getAmount() != amount) {
+                throw new IdempotencyConflict(idempotencyKey);
+            }
+            return new PaymentResult(PaymentView.of(p), true);
+        }
 
         // Bring late fees up to today before anything is paid, while the amounts are still the old ones.
         LocalDate today = LocalDate.now(clock);
@@ -54,13 +70,13 @@ public class PaymentService {
         Map<Integer, Installment> byNumber = loan.getInstallments().stream()
                 .collect(Collectors.toMap(Installment::getNumber, Function.identity()));
         // PostgreSQL keeps microseconds; trimming here makes the POST reply match later GETs.
-        Payment payment = new Payment(loan, amount, clock.instant().truncatedTo(ChronoUnit.MICROS));
+        Payment payment = new Payment(loan, amount, clock.instant().truncatedTo(ChronoUnit.MICROS), idempotencyKey);
         for (Allocation part : split) {
             Installment installment = byNumber.get(part.number());
             installment.pay(part.lateFee(), part.interest(), part.principal());
             payment.addAllocation(installment, part.lateFee(), part.interest(), part.principal());
         }
-        return PaymentView.of(payments.save(payment));
+        return new PaymentResult(PaymentView.of(payments.save(payment)), false);
     }
 
     @Transactional(readOnly = true)

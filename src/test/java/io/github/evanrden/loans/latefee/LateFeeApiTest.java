@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import io.github.evanrden.loans.TestDatabase;
 import java.time.LocalDate;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,7 +49,7 @@ class LateFeeApiTest extends TestDatabase {
     }
 
     private MvcTestResult pay(long amount) {
-        return api.post().uri("/loans/{id}/payments", loanId).contentType(MediaType.APPLICATION_JSON)
+        return api.post().uri("/loans/{id}/payments", loanId).header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"amount\": " + amount + "}").exchange();
     }
 

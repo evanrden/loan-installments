@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -48,7 +49,7 @@ class ConcurrentPaymentTest extends TestDatabase {
         Callable<String> pay = () -> {
             start.await();
             try {
-                payments.pay(loanId, amount);
+                payments.pay(loanId, amount, UUID.randomUUID().toString());
                 return "paid";
             } catch (PaymentAllocator.Overpayment e) {
                 return "refused";
