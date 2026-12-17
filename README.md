@@ -17,8 +17,10 @@ retrying a payment after a timeout. Each of those has tests that run against a r
 | `POST /loans/{id}/payments` | Takes a payment. Needs an `Idempotency-Key` header |
 | `GET /loans/{id}/payments` | Every payment and where its money went |
 
-Errors come back as JSON problem details: `400` for a bad request, `404` for an unknown loan,
-`409` for an idempotency key reused for a different payment, `422` for paying more than is owed.
+Errors come back as JSON problem details: `400` for a bad request (including a start date in the
+past), `404` for an unknown loan, `409` for an idempotency key reused for a different payment,
+`422` for paying more than is owed, and `503` (`"retryable": true`) when another payment has held
+the loan for more than 5 seconds.
 
 ## Example
 
@@ -80,7 +82,11 @@ Sending the same request again with the same key returns this same payment with
   every payment is credited, and exactly 5 of the 200.000 payments are accepted.
 - **Idempotency keys.** The client makes up one key per payment and sends it again on a retry.
   The lookup happens after the lock, so even 8 copies arriving at the same moment are paid once.
-  A unique index on the key backs this up in the database.
+  The lock only covers one loan, though: the same key sent to two different loans at the same
+  moment got past the check twice, and the unique index stopped the second insert with a database
+  error (a 500). That case is now caught and answered with the same `409` as any reused key.
+- **A lock wait has a limit.** A payment waits at most 5 seconds for a busy loan, then gets a `503`
+  telling the client to retry. Nothing was paid, and the idempotency key makes the retry safe.
 - **Late fees without a nightly job.** Each month stores how much late fee was counted and up to
   which day. A payment first brings the count up to today, then pays. The unpaid amount only
   changes when a payment comes in, so this gives the same result as counting every day. Reading
@@ -89,6 +95,12 @@ Sending the same request again with the same key returns this same payment with
   paid never more than charged, one payment per idempotency key.
 - **Late fee rates are settings** (`loans.late-fee.daily-percent`, `loans.late-fee.cap-percent`).
   The defaults (0.1% a day, capped at 10% of the month) are examples, not a regulator's numbers.
+  They are checked when the app starts. Before that check, a missing setting went unnoticed until
+  the first overdue payment crashed.
+- **No back-dated loans.** A start date before today used to be accepted, and the loan was born
+  overdue with late fees.
+- **Listing payments is a fixed number of queries.** It used to take one extra query per payment
+  (13 for 10 payments); an entity graph loads them together, and a test counts the queries.
 
 ## Running it
 
@@ -107,10 +119,13 @@ Defaults: `jdbc:postgresql://localhost:5432/loans`, user `postgres`.
 ./mvnw test
 ```
 
-57 tests. The ones that need a database start a real PostgreSQL 18 from a Maven dependency
+64 tests. The ones that need a database start a real PostgreSQL 18 from a Maven dependency
 ([zonky embedded-postgres](https://github.com/zonkyio/embedded-postgres)), so there's nothing to
-install and no Docker. A test clock lets the tests say "today is 12 March" to check late fees.
+install and no Docker. A test clock lets the tests say "today is 12 March" to check late fees,
+and every test starts on a fixed date, so the results don't change as the real calendar moves.
 GitHub Actions runs them on every push.
+
+Each fix above was checked the same way: remove it, watch its test fail, put it back.
 
 ## Code layout
 
@@ -119,7 +134,7 @@ schedule/   ScheduleCalculator: the monthly split (plain Java, no database)
 loan/       Loan and Installment entities, POST /loans, GET /loans/{id}
 payment/    PaymentAllocator (where the money goes), PaymentService, idempotency
 latefee/    LateFeePolicy: the daily fee and its cap
-db/migration/V1..V4: the schema, as Flyway SQL migrations
+db/migration/V1..V5: the schema, as Flyway SQL migrations
 ```
 
 ## License
