@@ -7,6 +7,7 @@ import io.github.evanrden.loans.loan.LoanRepository;
 import io.github.evanrden.loans.payment.PaymentAllocator.Allocation;
 import io.github.evanrden.loans.payment.PaymentAllocator.Owed;
 import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -33,7 +34,8 @@ public class PaymentService {
      */
     @Transactional
     public PaymentView pay(long loanId, long amount) {
-        Loan loan = loans.findById(loanId).orElseThrow(() -> new LoanNotFound(loanId));
+        // Locks the loan row first: see LoanRepository.findByIdForUpdate.
+        Loan loan = loans.findByIdForUpdate(loanId).orElseThrow(() -> new LoanNotFound(loanId));
 
         List<Owed> owed = loan.getInstallments().stream()
                 .filter(i -> i.remaining() > 0)
@@ -43,7 +45,8 @@ public class PaymentService {
 
         Map<Integer, Installment> byNumber = loan.getInstallments().stream()
                 .collect(Collectors.toMap(Installment::getNumber, Function.identity()));
-        Payment payment = new Payment(loan, amount, clock.instant());
+        // PostgreSQL keeps microseconds; trimming here makes the POST reply match later GETs.
+        Payment payment = new Payment(loan, amount, clock.instant().truncatedTo(ChronoUnit.MICROS));
         for (Allocation part : split) {
             Installment installment = byNumber.get(part.number());
             installment.pay(part.interest(), part.principal());

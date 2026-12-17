@@ -89,5 +89,12 @@ class LoanApiTest extends TestDatabase {
         assertThat(createLoan("""
                 {"principal": 1000000, "tenorMonths": 3, "monthlyRatePercent": 2}
                 """)).hasStatus(400);
+        // Whole rupiah only: used to be accepted as 1.000.000.
+        assertThat(createLoan("""
+                {"principal": 1000000.75, "tenorMonths": 3, "monthlyRatePercent": 2, "startDate": "2027-01-10"}
+                """)).hasStatus(400);
+        assertThat(createLoan("""
+                {"principal": 1000000, "tenorMonths": 2.5, "monthlyRatePercent": 2, "startDate": "2027-01-10"}
+                """)).hasStatus(400);
     }
 }

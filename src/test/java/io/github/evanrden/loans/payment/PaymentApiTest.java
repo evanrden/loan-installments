@@ -115,6 +115,29 @@ class PaymentApiTest extends TestDatabase {
     }
 
     @Test
+    void amountMustBeAWholeNumberOfRupiah() {
+        // Used to be accepted as 1.000 with the .9 silently dropped.
+        MvcTestResult decimal = api.post().uri("/loans/{id}/payments", loanId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\": 1000.9}").exchange();
+        MvcTestResult text = api.post().uri("/loans/{id}/payments", loanId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\": \"5000\"}").exchange();
+
+        assertThat(decimal).hasStatus(400);
+        assertThat(text).hasStatus(400);
+        assertThat(db.queryForObject("SELECT count(*) FROM payments WHERE loan_id = ?", Integer.class, loanId))
+                .isZero();
+    }
+
+    @Test
+    void paymentTimeIsTheSameInTheReplyAndInTheList() throws Exception {
+        MvcTestResult reply = pay(10_000);
+        MvcTestResult list = api.get().uri("/loans/{id}/payments", loanId).exchange();
+
+        String paidAt = JsonPath.read(reply.getResponse().getContentAsString(), "$.paidAt");
+        assertThat(list).bodyJson().extractingPath("$[0].paidAt").isEqualTo(paidAt);
+    }
+
+    @Test
     void zeroOrNegativeAmountIs400() {
         assertThat(pay(0)).hasStatus(400);
         assertThat(pay(-100)).hasStatus(400);
