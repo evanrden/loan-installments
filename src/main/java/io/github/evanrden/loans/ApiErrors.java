@@ -1,6 +1,7 @@
 package io.github.evanrden.loans;
 
 import io.github.evanrden.loans.loan.LoanNotFound;
+import io.github.evanrden.loans.payment.PaymentAllocator;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -16,6 +17,12 @@ public class ApiErrors {
     @ExceptionHandler(LoanNotFound.class)
     ProblemDetail notFound(LoanNotFound e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    /** 422: the request is well formed, but paying that much isn't allowed. */
+    @ExceptionHandler(PaymentAllocator.Overpayment.class)
+    ProblemDetail overpayment(PaymentAllocator.Overpayment e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

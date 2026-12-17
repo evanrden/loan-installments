@@ -54,6 +54,31 @@ public class Installment {
         this.interestDue = planned.interestDue();
     }
 
+    /** Records part of a payment. The amounts were already checked by the allocator. */
+    public void pay(long interest, long principal) {
+        if (interest > interestDue - interestPaid || principal > principalDue - principalPaid) {
+            throw new IllegalStateException("installment " + number + " would be overpaid");
+        }
+        interestPaid += interest;
+        principalPaid += principal;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Loan getLoan() {
+        return loan;
+    }
+
+    public long interestLeft() {
+        return interestDue - interestPaid;
+    }
+
+    public long principalLeft() {
+        return principalDue - principalPaid;
+    }
+
     public int getNumber() {
         return number;
     }

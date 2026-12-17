@@ -13,12 +13,14 @@ public record LoanView(long id, long principal, int tenorMonths, BigDecimal mont
                        List<InstallmentView> installments) {
 
     public record InstallmentView(int number, LocalDate dueDate, long principalDue, long interestDue,
-                                  long totalDue, long paid, long remaining) {
+                                  long totalDue, long paid, long remaining, String status) {
 
         static InstallmentView of(Installment i) {
             long due = i.getPrincipalDue() + i.getInterestDue();
+            long paid = due - i.remaining();
+            String status = i.remaining() == 0 ? "PAID" : paid > 0 ? "PARTLY_PAID" : "UNPAID";
             return new InstallmentView(i.getNumber(), i.getDueDate(), i.getPrincipalDue(),
-                    i.getInterestDue(), due, due - i.remaining(), i.remaining());
+                    i.getInterestDue(), due, paid, i.remaining(), status);
         }
     }
 
