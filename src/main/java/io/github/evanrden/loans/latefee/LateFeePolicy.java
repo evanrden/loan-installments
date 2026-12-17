@@ -4,7 +4,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
 /**
  * Late fee rules, read from application.properties (loans.late-fee.*).
@@ -12,8 +16,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param dailyPercent fee per day overdue, as a percent of what is still unpaid on that month
  * @param capPercent   the most one month can ever be charged in late fees, as a percent of its installment
  */
+@Validated // checked when the app starts: a missing or negative setting stops startup
 @ConfigurationProperties("loans.late-fee")
-public record LateFeePolicy(BigDecimal dailyPercent, BigDecimal capPercent) {
+public record LateFeePolicy(@NotNull @DecimalMin("0") @DecimalMax("5") BigDecimal dailyPercent,
+                            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal capPercent) {
 
     /**
      * The fee for the days after {@code from} up to and including {@code to}, on an unpaid amount

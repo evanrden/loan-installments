@@ -23,11 +23,16 @@ public class LoanService {
     /** Saves the loan and its whole schedule in one transaction: all rows or none. */
     @Transactional
     public LoanView create(NewLoan request) {
+        LocalDate today = LocalDate.now(clock);
+        if (request.startDate().isBefore(today)) {
+            // A back-dated loan would be born overdue, with late fees nobody ever had a chance to avoid.
+            throw new IllegalArgumentException("startDate cannot be before today (" + today + ")");
+        }
         var schedule = ScheduleCalculator.plan(request.principal(), request.tenorMonths(),
                 request.monthlyRatePercent(), request.startDate());
         Loan loan = new Loan(request.principal(), request.tenorMonths(), request.monthlyRatePercent(),
                 request.startDate(), schedule);
-        return LoanView.of(loans.save(loan), LocalDate.now(clock), lateFees);
+        return LoanView.of(loans.save(loan), today, lateFees);
     }
 
     @Transactional(readOnly = true)

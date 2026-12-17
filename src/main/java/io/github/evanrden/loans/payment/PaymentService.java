@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,7 +77,17 @@ public class PaymentService {
             installment.pay(part.lateFee(), part.interest(), part.principal());
             payment.addAllocation(installment, part.lateFee(), part.interest(), part.principal());
         }
-        return new PaymentResult(PaymentView.of(payments.save(payment)), false);
+        try {
+            return new PaymentResult(PaymentView.of(payments.saveAndFlush(payment)), false);
+        } catch (DataIntegrityViolationException e) {
+            // The lock above only covers this loan. If the same key arrives for a different loan at
+            // the same moment, both pass the check and the unique index stops the second insert.
+            // That is the same client mistake as a reused key, so it gets the same 409.
+            if (String.valueOf(e.getMostSpecificCause().getMessage()).contains("payments_idempotency_key_unique")) {
+                throw new IdempotencyConflict(idempotencyKey);
+            }
+            throw e;
+        }
     }
 
     @Transactional(readOnly = true)

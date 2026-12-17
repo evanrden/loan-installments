@@ -71,6 +71,18 @@ class LoanApiTest extends TestDatabase {
     }
 
     @Test
+    void startDateCannotBeInThePast() {
+        // The test clock says today is 1 January 2027. A back-dated loan used to be accepted and was
+        // immediately overdue with late fees.
+        assertThat(createLoan("""
+                {"principal": 1000000, "tenorMonths": 3, "monthlyRatePercent": 2, "startDate": "2026-12-31"}
+                """)).hasStatus(400);
+        assertThat(createLoan("""
+                {"principal": 1000000, "tenorMonths": 3, "monthlyRatePercent": 2, "startDate": "2027-01-01"}
+                """)).hasStatus(201);
+    }
+
+    @Test
     void unknownLoanIs404() {
         assertThat(api.get().uri("/loans/999999").exchange()).hasStatus(404);
     }

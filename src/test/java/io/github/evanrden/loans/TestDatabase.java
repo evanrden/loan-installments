@@ -4,7 +4,9 @@ import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
+import java.time.LocalDate;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -41,9 +43,21 @@ public abstract class TestDatabase {
         registry.add("spring.datasource.password", () -> "postgres");
     }
 
+    /**
+     * Every test starts on 1 January 2027 unless it sets its own date. Tests used to run on the
+     * real date, so loans due in February 2027 would have turned OVERDUE (and failed the tests)
+     * once that date really came.
+     */
+    public static final LocalDate DEFAULT_TODAY = LocalDate.of(2027, 1, 1);
+
+    @BeforeEach
+    void startOnTheDefaultDay() {
+        CLOCK.setToday(DEFAULT_TODAY);
+    }
+
     @AfterEach
-    void backToRealTime() {
-        CLOCK.useRealTime();
+    void resetTheClock() {
+        CLOCK.setToday(DEFAULT_TODAY);
     }
 
     @TestConfiguration
